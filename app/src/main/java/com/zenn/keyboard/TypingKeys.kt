@@ -14,7 +14,7 @@ import android.widget.TextView
 private const val DOUBLE_TAP_MS = 400L
 private const val SYMBOLS_KEY_WEIGHT = 1.4f
 private const val EMOJI_KEY_WEIGHT = 1.2f
-private const val SPACE_WEIGHT = 3.4f
+private const val SPACE_WEIGHT = 3.9f
 
 enum class ShiftState { OFF, ONCE, LOCK }
 
