@@ -7,7 +7,6 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 
 class KeyboardService : InputMethodService(), KeyboardUi.Listener {
-
     private var ui: KeyboardUi? = null
     private var host: KeyboardHost? = null
     private lateinit var history: ClipboardHistory
@@ -49,10 +48,14 @@ class KeyboardService : InputMethodService(), KeyboardUi.Listener {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        // Tangkap salinan terakhir yang dibuat saat keyboard lain aktif
-        history.captureCurrent()
-        ui?.reset()
-host?.refreshMetrics()
+        // Aplikasi yang memulai ulang input di kolom yang sama (sering terjadi saat mengetik)
+        // tidak boleh mereset shift, menutup panel, atau membaca ulang clipboard
+        if (!restarting) {
+            // Tangkap salinan terakhir yang dibuat saat keyboard lain aktif
+            history.captureCurrent()
+            ui?.reset()
+        }
+        host?.refreshMetrics()
         // Setelah rotasi layar, jendela tidak melaporkan "tampil" lagi
         host?.onShown()
     }
