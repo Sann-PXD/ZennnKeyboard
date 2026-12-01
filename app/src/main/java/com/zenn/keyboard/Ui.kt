@@ -2,6 +2,7 @@ package com.zenn.keyboard
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
@@ -12,19 +13,19 @@ import android.widget.TextView
 private const val CHIP_MIN_WIDTH_DP = 44
 private const val GLASS_FADE = 0.7f
 
-// Tema "dark liquid glass": hanya hitam, abu-abu, dan putih. Permukaan memakai putih
-// transparan di atas latar gelap transparan, jadi ringan dan tanpa blur.
+// Tema gelap bergaya keyboard iPhone: tombol rata, huruf putih tebal.
+// Tombol huruf lebih terang, tombol fungsi (shift, hapus, ?123) lebih gelap.
 object Palette {
     val background = Color.parseColor("#0B0B0D")
     val glassTop = Color.parseColor("#EB1C1C20")
     val glassBottom = Color.parseColor("#F00A0A0C")
-    val key = Color.parseColor("#26FFFFFF")
-    val keyAction = Color.parseColor("#17FFFFFF")
-    val keyPressed = Color.parseColor("#47FFFFFF")
+    val key = Color.parseColor("#4A4A4D")
+    val keyAction = Color.parseColor("#2C2C2F")
+    val keyPressed = Color.parseColor("#707075")
     val stroke = Color.parseColor("#1FFFFFFF")
     val accent = Color.parseColor("#FFFFFF")
     val accentPressed = Color.parseColor("#C7C7CC")
-    val text = Color.parseColor("#DCDCE1")
+    val text = Color.parseColor("#FFFFFF")
     val textDim = Color.parseColor("#8E8E93")
 }
 
@@ -36,7 +37,7 @@ enum class KeyStyle(val fill: Int, val pressed: Int, val text: Int) {
 
 fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-// Bagian bawah permukaan dibuat sedikit lebih transparan: kesan kaca
+// Warna yang agak transparan dibuat sedikit memudar ke bawah; warna pekat tetap rata
 private fun fade(color: Int): Int =
     if (Color.alpha(color) == 255) {
         color
@@ -52,14 +53,13 @@ private fun fade(color: Int): Int =
 fun Context.roundedBackground(
     normal: Int,
     pressed: Int,
-    radiusDp: Int = 12,
+    radiusDp: Int = 8,
 ): StateListDrawable {
     fun shape(color: Int) = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
         intArrayOf(color, fade(color)),
     ).apply {
         cornerRadius = dp(radiusDp).toFloat()
-        setStroke(1, Palette.stroke)
     }
     return StateListDrawable().apply {
         addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
@@ -78,7 +78,8 @@ fun Context.buildChip(
     contentDescription = description
     gravity = Gravity.CENTER
     minWidth = dp(CHIP_MIN_WIDTH_DP)
-    setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+    typeface = Typeface.DEFAULT_BOLD
+    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     setTextColor(style.text)
     setPadding(dp(12), 0, dp(12), 0)
     background = roundedBackground(style.fill, style.pressed)
