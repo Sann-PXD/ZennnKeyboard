@@ -35,6 +35,8 @@ open class PinStore(
 
     fun add(item: String) {
         if (item.isBlank() || item.length > maxChars || item in pinned) return
+        // Sudah paling atas: tidak perlu menulis ulang dan menggambar ulang daftar
+        if (recent.firstOrNull() == item) return
         recent.remove(item)
         recent.add(0, item)
         trim()
