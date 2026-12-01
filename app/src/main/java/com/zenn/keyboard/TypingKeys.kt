@@ -26,7 +26,6 @@ class TypingKeys(
     private val onOpenEmoji: () -> Unit,
 ) {
     val view = LinearLayout(context)
-
     private val handler = Handler(Looper.getMainLooper())
     private val letterKeys = mutableListOf<Pair<TextView, Char>>()
     private var shiftKey: TextView? = null
@@ -103,8 +102,9 @@ class TypingKeys(
             }
         }
 
+    // KeyRow meneruskan sentuhan di celah antartombol ke tombol terdekat
     private fun row(block: LinearLayout.() -> Unit): LinearLayout =
-        LinearLayout(context).apply {
+        KeyRow(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
             block()
