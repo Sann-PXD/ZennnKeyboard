@@ -31,7 +31,7 @@ private const val HOST_KEY_Y = "float_y"
 private const val HOST_UNSET = Int.MIN_VALUE
 
 // Tinggi tombol (dp): menempel dan melayang punya ukuran sendiri
-private const val HOST_DEFAULT_KEY_DP = 44
+private const val HOST_DEFAULT_KEY_DP = 48
 private const val HOST_MIN_KEY_DP = 26
 private const val HOST_MAX_KEY_DP = 72
 private const val HOST_FLOAT_DEFAULT_KEY_DP = 34
@@ -52,8 +52,8 @@ private const val HOST_PILL_WIDTH_DP = 40
 private const val HOST_PILL_HEIGHT_DP = 4
 
 // Tinggi bagian selain deretan tombol: pegangan + 2 baris atas + padding
-private const val HOST_CHROME_DP = 104
-private const val HOST_BAR_ROW_DP = 40
+private const val HOST_CHROME_DP = 76
+private const val HOST_BAR_ROW_DP = 46
 
 // Layar lebih pendek dari ini (landscape): baris kode di atas disembunyikan
 private const val HOST_COMPACT_BELOW_DP = 480
@@ -63,13 +63,13 @@ private const val HOST_MAX_SCREEN_FRACTION = 0.6f
 private const val HOST_FLOAT_MAX_SCREEN_FRACTION = 0.9f
 
 // Ukuran teks tombol dan tinggi chip baris atas ikut skala tinggi tombol
-private const val HOST_TEXT_RATIO = 0.38f
+private const val HOST_TEXT_RATIO = 0.44f
 private const val HOST_TEXT_MIN_SP = 9f
-private const val HOST_TEXT_MAX_SP = 20f
+private const val HOST_TEXT_MAX_SP = 24f
 private const val HOST_LONG_LABEL_SCALE = 0.75f
-private const val HOST_BAR_RATIO = 0.8f
-private const val HOST_BAR_MIN_DP = 30
-private const val HOST_BAR_MAX_DP = 38
+private const val HOST_BAR_RATIO = 0.9f
+private const val HOST_BAR_MIN_DP = 34
+private const val HOST_BAR_MAX_DP = 44
 
 private const val HOST_CORNER_DP = 18
 private const val HOST_FLOAT_MARGIN_DP = 48
@@ -234,13 +234,20 @@ class KeyboardHost(
     }
 
     private fun isCompact(): Boolean = metrics.heightPixels < service.dp(HOST_COMPACT_BELOW_DP)
+    // Baris kedua di atas keyboard hanya tampil di kolom email (saran email)
+private fun emailRowShown(): Boolean {
+    val bar = ui.root.getChildAt(HOST_BAR_INDEX) as? ViewGroup ?: return false
+    return bar.getChildAt(1)?.visibility == View.VISIBLE
+}
+
+fun refreshMetrics() = applyMetrics()
 
     // Tinggi tombol yang diinginkan, dibatasi supaya keyboard tidak melebihi sebagian
     // layar tetapi tidak lebih kecil dari batas minimum
     private fun fitKeyHeightPx(): Int {
         val fraction = if (floating) HOST_FLOAT_MAX_SCREEN_FRACTION else HOST_MAX_SCREEN_FRACTION
         var chromeDp = HOST_CHROME_DP
-        if (isCompact()) chromeDp -= HOST_BAR_ROW_DP
+        if (emailRowShown()) chromeDp += HOST_BAR_ROW_DP
         if (floating) chromeDp += HOST_FOOTER_DP
         val maxTotal = (metrics.heightPixels * fraction).toInt()
         val maxKey = (maxTotal - service.dp(chromeDp)) / KEY_ROWS - 2 * service.dp(KEY_GAP_DP)
@@ -259,10 +266,8 @@ class KeyboardHost(
         val panelPx = KEY_ROWS * (keyPx + 2 * service.dp(KEY_GAP_DP))
 
         (ui.root.getChildAt(HOST_BAR_INDEX) as? ViewGroup)?.let { bar ->
-            for (r in 0 until bar.childCount) {
+                        for (r in 0 until bar.childCount) {
                 val row = bar.getChildAt(r) as? ViewGroup ?: continue
-                // Baris kode disembunyikan di layar pendek; isinya tersedia di panel ☰
-                row.visibility = if (r > 0 && isCompact()) View.GONE else View.VISIBLE
                 for (c in 0 until row.childCount) setHeight(row.getChildAt(c), barPx)
             }
         }
