@@ -9,9 +9,10 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.graphics.Typeface
 
 const val KEY_HEIGHT_DP = 48
-const val KEY_GAP_DP = 2
+const val KEY_GAP_DP = 3
 const val KEY_ROWS = 5
 const val KEYS_AREA_HEIGHT_DP = KEY_ROWS * (KEY_HEIGHT_DP + 2 * KEY_GAP_DP)
 
@@ -34,6 +35,7 @@ fun Context.buildKey(
         text = label
         contentDescription = description
         gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         setTextColor(style.text)
         background = roundedBackground(style.fill, style.pressed)
