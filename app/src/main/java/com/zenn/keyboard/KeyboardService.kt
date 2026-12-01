@@ -52,6 +52,7 @@ class KeyboardService : InputMethodService(), KeyboardUi.Listener {
         // Tangkap salinan terakhir yang dibuat saat keyboard lain aktif
         history.captureCurrent()
         ui?.reset()
+host?.refreshMetrics()
         // Setelah rotasi layar, jendela tidak melaporkan "tampil" lagi
         host?.onShown()
     }
