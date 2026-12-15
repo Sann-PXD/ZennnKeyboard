@@ -2,6 +2,7 @@ package com.zenn.keyboard
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
@@ -22,45 +23,41 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 private const val HOST_PREFS = "layout"
+
+// Kunci pengaturan. Portrait dan landscape punya pengaturan sendiri-sendiri:
+// awalan "p_" untuk portrait dan "l_" untuk landscape.
 private const val HOST_KEY_HEIGHT = "key_height_dp"
 private const val HOST_KEY_FLOAT_HEIGHT = "float_key_dp"
 private const val HOST_KEY_FLOAT_WIDTH = "float_width_dp"
 private const val HOST_KEY_FLOATING = "floating"
 private const val HOST_KEY_X = "float_x"
 private const val HOST_KEY_Y = "float_y"
+private const val HOST_KEY_SPLIT = "split"
 private const val HOST_UNSET = Int.MIN_VALUE
 
-// Tinggi tombol (dp): menempel dan melayang punya ukuran sendiri
+// Tinggi tombol (dp). Tidak ada batas atas selain layar; batas bawah hanya agar tombol masih bisa ditekan.
+// Nilai awal (belum pernah diubah) dibatasi supaya tidak menutupi layar kecil/landscape.
 private const val HOST_DEFAULT_KEY_DP = 48
-private const val HOST_MIN_KEY_DP = 26
-private const val HOST_MAX_KEY_DP = 72
 private const val HOST_FLOAT_DEFAULT_KEY_DP = 34
-private const val HOST_FLOAT_MIN_KEY_DP = 18
-private const val HOST_FLOAT_MAX_KEY_DP = 60
+private const val HOST_MIN_KEY_DP = 8
+private const val HOST_DEFAULT_SCREEN_FRACTION = 0.55f
 
 // Lebar keyboard melayang (dp)
-private const val HOST_FLOAT_MIN_WIDTH_DP = 260
+private const val HOST_FLOAT_MIN_WIDTH_DP = 120
 private const val HOST_FLOAT_DEFAULT_MAX_WIDTH_DP = 380
 private const val HOST_FLOAT_DEFAULT_WIDTH_FRACTION = 0.8f
 
-// Susunan di dalam keyboard: [pegangan, baris atas (2 baris), area isi, pegangan ukuran (melayang)]
+// Susunan di dalam keyboard: [bilah ubah ukuran, baris atas, area isi, pegangan ukuran (melayang)]
 private const val HOST_BAR_INDEX = 1
 private const val HOST_BODY_INDEX = 2
-private const val HOST_GRIP_HEIGHT_DP = 18
+private const val HOST_TOOLBAR_DP = 44
 private const val HOST_FOOTER_DP = 24
 private const val HOST_PILL_WIDTH_DP = 40
 private const val HOST_PILL_HEIGHT_DP = 4
 
-// Tinggi bagian selain deretan tombol: pegangan + 2 baris atas + padding
-private const val HOST_CHROME_DP = 76
+// Tinggi bagian selain deretan tombol: baris atas + padding (tanpa bilah ubah ukuran)
+private const val HOST_CHROME_DP = 58
 private const val HOST_BAR_ROW_DP = 46
-
-// Layar lebih pendek dari ini (landscape): baris kode di atas disembunyikan
-private const val HOST_COMPACT_BELOW_DP = 480
-
-// Batas tinggi keyboard terhadap layar; menempel dibatasi lebih ketat (penting di landscape)
-private const val HOST_MAX_SCREEN_FRACTION = 0.6f
-private const val HOST_FLOAT_MAX_SCREEN_FRACTION = 0.9f
 
 // Ukuran teks tombol dan tinggi chip baris atas ikut skala tinggi tombol
 private const val HOST_TEXT_RATIO = 0.44f
@@ -79,13 +76,14 @@ private const val HOST_PLACE_RETRY_MS = 30L
 private const val HOST_PLACE_MAX_RETRY = 10
 
 // Mengatur tempat dan ukuran keyboard: menempel di bawah atau melayang, tinggi tombol,
-// penyesuaian layar kecil/landscape, dan latar kaca.
-// Pegangan atas: geser = ubah tinggi (menempel) / pindah (melayang), tahan = ganti mode.
-// Pegangan bawah (hanya saat melayang): geser = ubah lebar dan tinggi.
+// susunan huruf terpisah (landscape), dan latar kaca. Semua pengaturan dipisah per orientasi.
+// Pengubah ukuran tidak tampil terus: dibuka dari menu ☰ > "Ubah ukuran", ditutup dengan "Selesai".
+// Saat mengubah ukuran: geser bilah atas = ubah tinggi (menempel) / pindah (melayang);
+// pegangan bawah (hanya melayang) = ubah lebar dan tinggi.
 class KeyboardHost(
     private val service: InputMethodService,
     private val ui: KeyboardUi,
-) {
+) : LayoutControls {
     // Dipakai sebagai input view milik sistem
     val view = FrameLayout(service)
 
@@ -93,20 +91,31 @@ class KeyboardHost(
     private val handler = Handler(Looper.getMainLooper())
     private val touchSlop = ViewConfiguration.get(service).scaledTouchSlop
     private val metrics get() = service.resources.displayMetrics
+    private val landscape =
+        service.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val prefix = if (landscape) "l_" else "p_"
     private val pill = View(service)
+    private val hint = TextView(service)
+    private val toolbar = LinearLayout(service)
     private val footer = LinearLayout(service)
     private val origin = IntArray(2)
     private var popup: PopupWindow? = null
 
-    private var floating = prefs.getBoolean(HOST_KEY_FLOATING, false)
-    private var dockKeyDp = prefs.getInt(HOST_KEY_HEIGHT, HOST_DEFAULT_KEY_DP)
-        .coerceIn(HOST_MIN_KEY_DP, HOST_MAX_KEY_DP)
-    private var floatKeyDp = prefs.getInt(HOST_KEY_FLOAT_HEIGHT, HOST_FLOAT_DEFAULT_KEY_DP)
-        .coerceIn(HOST_FLOAT_MIN_KEY_DP, HOST_FLOAT_MAX_KEY_DP)
-    private var floatWidthDp = prefs.getInt(HOST_KEY_FLOAT_WIDTH, HOST_UNSET)
-    private var floatX = prefs.getInt(HOST_KEY_X, HOST_UNSET)
-    private var floatY = prefs.getInt(HOST_KEY_Y, HOST_UNSET)
-    private val activeKeyDp get() = if (floating) floatKeyDp else dockKeyDp
+    private var floating = prefs.getBoolean(prefKey(HOST_KEY_FLOATING), false)
+    private var dockKeyDp = prefs.getInt(prefKey(HOST_KEY_HEIGHT), HOST_UNSET)
+    private var floatKeyDp = prefs.getInt(prefKey(HOST_KEY_FLOAT_HEIGHT), HOST_UNSET)
+    private var floatWidthDp = prefs.getInt(prefKey(HOST_KEY_FLOAT_WIDTH), HOST_UNSET)
+    private var floatX = prefs.getInt(prefKey(HOST_KEY_X), HOST_UNSET)
+    private var floatY = prefs.getInt(prefKey(HOST_KEY_Y), HOST_UNSET)
+    private var split = landscape && prefs.getBoolean(prefKey(HOST_KEY_SPLIT), false)
+    private var resizing = false
+
+    // Ukuran yang dipakai sekarang; belum pernah diubah = nilai awal yang menyesuaikan layar
+    private val activeKeyDp: Int
+        get() {
+            val saved = if (floating) floatKeyDp else dockKeyDp
+            return if (saved == HOST_UNSET) defaultKeyDp() else saved
+        }
 
     // Keadaan gestur
     private var downX = 0f
@@ -116,17 +125,23 @@ class KeyboardHost(
     private var startX = 0
     private var startY = 0
     private var dragging = false
-    private val toggleOnLongPress = Runnable { toggleFloating() }
+
+    override val isLandscape: Boolean get() = landscape
+    override val isFloating: Boolean get() = floating
+    override val isSplit: Boolean get() = split
 
     init {
         ui.root.layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         ui.root.setPadding(service.dp(3), 0, service.dp(3), service.dp(6))
-        ui.root.addView(buildGrip(), 0)
+        ui.root.addView(buildToolbar(), 0)
         ui.root.addView(buildFooter())
+        ui.setSplit(split)
         applyMetrics()
         if (floating) showPlaceholder() else dock()
         refreshState()
     }
+
+    private fun prefKey(name: String): String = prefix + name
 
     // Dipanggil saat jendela keyboard tampil; mode melayang baru dibuat di sini
     fun onShown() {
@@ -209,12 +224,60 @@ class KeyboardHost(
         popup?.update(floatX - origin[0], floatY - origin[1], -1, -1)
     }
 
-    private fun toggleFloating() {
+    override fun toggleFloating() {
         floating = !floating
         applyMetrics()
         if (floating) showFloating() else dock()
         refreshState()
         save()
+        ui.refreshSettings()
+    }
+
+    // Hanya berlaku di landscape; susunan terpisah bagian dari pengaturan landscape
+    override fun toggleSplit() {
+        if (!landscape) return
+        split = !split
+        ui.setSplit(split)
+        applyMetrics()
+        save()
+        ui.refreshSettings()
+    }
+
+    // Menutup menu dan menampilkan pengubah ukuran langsung di keyboard
+    override fun startResize() {
+        ui.closePanels()
+        resizing = true
+        refreshState()
+        applyMetrics()
+        repositionFloating()
+    }
+
+    private fun stopResize() {
+        resizing = false
+        refreshState()
+        applyMetrics()
+        save()
+        repositionFloating()
+    }
+
+    // Kembali ke ukuran awal untuk mode (menempel/melayang) dan orientasi yang sedang dipakai
+    private fun resetSize() {
+        if (floating) {
+            floatKeyDp = HOST_UNSET
+            floatWidthDp = HOST_UNSET
+            floatX = HOST_UNSET
+            floatY = HOST_UNSET
+        } else {
+            dockKeyDp = HOST_UNSET
+        }
+        applyMetrics()
+        if (floating) showFloating()
+        save()
+    }
+
+    // Setelah tinggi berubah, pastikan keyboard melayang tetap di dalam layar
+    private fun repositionFloating() {
+        if (floating && popup != null) ui.root.post { moveTo(floatX, floatY) }
     }
 
     private fun dismissPopup() {
@@ -233,27 +296,35 @@ class KeyboardHost(
         return service.dp(widthDp.coerceAtLeast(HOST_FLOAT_MIN_WIDTH_DP.toFloat()).coerceAtMost(screenDp).toInt())
     }
 
-    private fun isCompact(): Boolean = metrics.heightPixels < service.dp(HOST_COMPACT_BELOW_DP)
     // Baris kedua di atas keyboard hanya tampil di kolom email (saran email)
-private fun emailRowShown(): Boolean {
-    val bar = ui.root.getChildAt(HOST_BAR_INDEX) as? ViewGroup ?: return false
-    return bar.getChildAt(1)?.visibility == View.VISIBLE
-}
+    private fun emailRowShown(): Boolean {
+        val bar = ui.root.getChildAt(HOST_BAR_INDEX) as? ViewGroup ?: return false
+        return bar.getChildAt(1)?.visibility == View.VISIBLE
+    }
 
-fun refreshMetrics() = applyMetrics()
+    fun refreshMetrics() = applyMetrics()
 
-    // Tinggi tombol yang diinginkan, dibatasi supaya keyboard tidak melebihi sebagian
-    // layar tetapi tidak lebih kecil dari batas minimum
-    private fun fitKeyHeightPx(): Int {
-        val fraction = if (floating) HOST_FLOAT_MAX_SCREEN_FRACTION else HOST_MAX_SCREEN_FRACTION
+    // Tinggi tombol awal yang masih muat nyaman di layar ini (tidak lebih dari ukuran standar)
+    private fun defaultKeyDp(): Int {
+        val base = if (floating) HOST_FLOAT_DEFAULT_KEY_DP else HOST_DEFAULT_KEY_DP
+        val screenDp = metrics.heightPixels / metrics.density
+        val fit = ((screenDp * HOST_DEFAULT_SCREEN_FRACTION - HOST_CHROME_DP) / KEY_ROWS - 2 * KEY_GAP_DP).toInt()
+        return min(base, fit).coerceAtLeast(HOST_MIN_KEY_DP)
+    }
+
+    // Tinggi tombol terbesar yang masih muat di layar; satu-satunya batas atas
+    private fun maxKeyPx(): Int {
         var chromeDp = HOST_CHROME_DP
         if (emailRowShown()) chromeDp += HOST_BAR_ROW_DP
-        if (floating) chromeDp += HOST_FOOTER_DP
-        val maxTotal = (metrics.heightPixels * fraction).toInt()
-        val maxKey = (maxTotal - service.dp(chromeDp)) / KEY_ROWS - 2 * service.dp(KEY_GAP_DP)
-        val minDp = if (floating) HOST_FLOAT_MIN_KEY_DP else HOST_MIN_KEY_DP
-        return service.dp(activeKeyDp).coerceAtMost(maxKey).coerceAtLeast(service.dp(minDp))
+        if (resizing) chromeDp += HOST_TOOLBAR_DP
+        if (floating && resizing) chromeDp += HOST_FOOTER_DP
+        return (metrics.heightPixels - service.dp(chromeDp)) / KEY_ROWS - 2 * service.dp(KEY_GAP_DP)
     }
+
+    private fun maxKeyDp(): Int = (maxKeyPx() / metrics.density).toInt().coerceAtLeast(HOST_MIN_KEY_DP)
+
+    private fun fitKeyHeightPx(): Int =
+        service.dp(activeKeyDp).coerceAtMost(maxKeyPx()).coerceAtLeast(service.dp(HOST_MIN_KEY_DP))
 
     // Menyamakan ukuran semua bagian dengan tinggi tombol: tombol, teks tombol, chip
     // baris atas, dan tinggi panel. Bergantung pada susunan KeyboardUi (lihat konstanta
@@ -266,7 +337,7 @@ fun refreshMetrics() = applyMetrics()
         val panelPx = KEY_ROWS * (keyPx + 2 * service.dp(KEY_GAP_DP))
 
         (ui.root.getChildAt(HOST_BAR_INDEX) as? ViewGroup)?.let { bar ->
-                        for (r in 0 until bar.childCount) {
+            for (r in 0 until bar.childCount) {
                 val row = bar.getChildAt(r) as? ViewGroup ?: continue
                 for (c in 0 until row.childCount) setHeight(row.getChildAt(c), barPx)
             }
@@ -278,7 +349,7 @@ fun refreshMetrics() = applyMetrics()
                 val row = typing.getChildAt(r) as? ViewGroup ?: continue
                 for (k in 0 until row.childCount) {
                     val key = row.getChildAt(k)
-                    // Pengisi (spacer) bertinggi 0 dan dilewati
+                    // Pengisi dan celah tengah bertinggi 0 dan dilewati
                     if ((key.layoutParams?.height ?: 0) <= 0) continue
                     setHeight(key, keyPx)
                     if (key is TextView) {
@@ -301,7 +372,7 @@ fun refreshMetrics() = applyMetrics()
     private fun resizeDocked(dy: Float) {
         // Tarik ke atas = lebih tinggi; tepi atas keyboard mengikuti jari
         val deltaDp = (-dy / KEY_ROWS) / metrics.density
-        dockKeyDp = (startKeyDp + deltaDp).toInt().coerceIn(HOST_MIN_KEY_DP, HOST_MAX_KEY_DP)
+        dockKeyDp = (startKeyDp + deltaDp).toInt().coerceIn(HOST_MIN_KEY_DP, maxKeyDp())
         applyMetrics()
     }
 
@@ -311,7 +382,7 @@ fun refreshMetrics() = applyMetrics()
             .coerceAtMost(metrics.widthPixels)
         floatWidthDp = (widthPx / metrics.density).toInt()
         val deltaDp = (dy / KEY_ROWS) / metrics.density
-        floatKeyDp = (startKeyDp + deltaDp).toInt().coerceIn(HOST_FLOAT_MIN_KEY_DP, HOST_FLOAT_MAX_KEY_DP)
+        floatKeyDp = (startKeyDp + deltaDp).toInt().coerceIn(HOST_MIN_KEY_DP, maxKeyDp())
         applyMetrics()
         popup?.update(floatX - origin[0], floatY - origin[1], floatWidthPx(), -1)
         // Setelah ukuran berubah, pastikan keyboard tetap di dalam layar
@@ -320,12 +391,13 @@ fun refreshMetrics() = applyMetrics()
 
     private fun save() {
         prefs.edit()
-            .putInt(HOST_KEY_HEIGHT, dockKeyDp)
-            .putInt(HOST_KEY_FLOAT_HEIGHT, floatKeyDp)
-            .putInt(HOST_KEY_FLOAT_WIDTH, floatWidthDp)
-            .putBoolean(HOST_KEY_FLOATING, floating)
-            .putInt(HOST_KEY_X, floatX)
-            .putInt(HOST_KEY_Y, floatY)
+            .putInt(prefKey(HOST_KEY_HEIGHT), dockKeyDp)
+            .putInt(prefKey(HOST_KEY_FLOAT_HEIGHT), floatKeyDp)
+            .putInt(prefKey(HOST_KEY_FLOAT_WIDTH), floatWidthDp)
+            .putBoolean(prefKey(HOST_KEY_FLOATING), floating)
+            .putInt(prefKey(HOST_KEY_X), floatX)
+            .putInt(prefKey(HOST_KEY_Y), floatY)
+            .putBoolean(prefKey(HOST_KEY_SPLIT), split)
             .apply()
     }
 
@@ -349,26 +421,50 @@ fun refreshMetrics() = applyMetrics()
     private fun refreshState() {
         val color = if (floating) Palette.accent else Palette.textDim
         pill.background = service.roundedBackground(color, color, 2)
-        footer.visibility = if (floating) View.VISIBLE else View.GONE
+        hint.text = if (floating) "Seret untuk memindah" else "Seret ke atas/bawah"
+        toolbar.visibility = if (resizing) View.VISIBLE else View.GONE
+        footer.visibility = if (floating && resizing) View.VISIBLE else View.GONE
         applyGlass()
     }
 
+    // Bilah ubah ukuran: Reset | area seret | Selesai. Hanya tampil setelah "Ubah ukuran" ditekan.
     @SuppressLint("ClickableViewAccessibility")
-    private fun buildGrip(): View = LinearLayout(service).apply {
-        gravity = Gravity.CENTER
-        contentDescription = "Pegangan keyboard. Geser untuk ubah tinggi atau pindah, " +
-            "tahan untuk melayang atau menempel."
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, service.dp(HOST_GRIP_HEIGHT_DP))
-        addView(
-            pill,
-            LinearLayout.LayoutParams(service.dp(HOST_PILL_WIDTH_DP), service.dp(HOST_PILL_HEIGHT_DP)),
-        )
-        setOnTouchListener { _, event -> onGripTouch(event) }
+    private fun buildToolbar(): View = toolbar.apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, service.dp(HOST_TOOLBAR_DP))
+
+        val reset = service.buildChip("Reset", "Kembalikan ukuran awal") { resetSize() }
+        val done = service.buildChip("Selesai", "Selesai mengubah ukuran", KeyStyle.ACCENT) { stopResize() }
+
+        val handle = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            contentDescription = "Area seret untuk mengubah ukuran atau memindah keyboard"
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            hint.setTextColor(Palette.textDim)
+            hint.gravity = Gravity.CENTER
+            addView(hint, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(
+                pill,
+                LinearLayout.LayoutParams(service.dp(HOST_PILL_WIDTH_DP), service.dp(HOST_PILL_HEIGHT_DP)).apply {
+                    topMargin = service.dp(4)
+                },
+            )
+            setOnTouchListener { _, event -> onGripTouch(event) }
+        }
+
+        val chipHeight = service.dp(HOST_TOOLBAR_DP - 8)
+        addView(reset, LinearLayout.LayoutParams(WRAP_CONTENT, chipHeight))
+        addView(handle, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(done, LinearLayout.LayoutParams(WRAP_CONTENT, chipHeight))
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun buildFooter(): View = footer.apply {
         gravity = Gravity.CENTER
+        visibility = View.GONE
         contentDescription = "Pegangan ukuran keyboard melayang. Geser untuk ubah lebar dan tinggi."
         layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, service.dp(HOST_FOOTER_DP))
         val bar = View(service).apply {
@@ -383,25 +479,20 @@ fun refreshMetrics() = applyMetrics()
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
-                startKeyDp = dockKeyDp
+                startKeyDp = activeKeyDp
                 startX = if (floatX == HOST_UNSET) 0 else floatX
                 startY = if (floatY == HOST_UNSET) 0 else floatY
                 dragging = false
-                handler.postDelayed(toggleOnLongPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downX
                 val dy = event.rawY - downY
-                if (!dragging && hypot(dx, dy) > touchSlop) {
-                    dragging = true
-                    handler.removeCallbacks(toggleOnLongPress)
-                }
+                if (!dragging && hypot(dx, dy) > touchSlop) dragging = true
                 if (dragging) {
                     if (floating) moveTo(startX + dx.toInt(), startY + dy.toInt()) else resizeDocked(dy)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(toggleOnLongPress)
                 if (dragging) save()
                 dragging = false
             }
@@ -414,7 +505,7 @@ fun refreshMetrics() = applyMetrics()
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
-                startKeyDp = floatKeyDp
+                startKeyDp = activeKeyDp
                 startWidthPx = floatWidthPx()
             }
             MotionEvent.ACTION_MOVE -> resizeFloating(event.rawX - downX, event.rawY - downY)
