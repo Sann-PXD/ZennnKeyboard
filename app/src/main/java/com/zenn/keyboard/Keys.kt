@@ -5,7 +5,6 @@ import android.content.Context
 import android.os.Handler
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -50,9 +49,9 @@ fun Context.buildKey(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 v.isPressed = true
-                // Karakter dikirim dulu; getaran memanggil sistem dan bisa memperlambat ketikan
+                // Karakter dikirim dulu, baru getar (getar jalan di thread lain)
                 onPress()
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                Haptics.tap()
                 repeater?.start({ v.isPressed && v.isAttachedToWindow }, onPress)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
