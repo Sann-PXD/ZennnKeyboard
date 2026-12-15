@@ -4,7 +4,6 @@ import android.content.Context
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -14,6 +13,9 @@ import android.widget.TextView
 
 private const val ROW_HEIGHT_DP = 44
 private const val ROW_GAP_DP = 2
+
+// Pratinjau cukup awal teksnya; teks sangat panjang tetap tertempel utuh
+private const val PREVIEW_CHARS = 300
 
 // Panel riwayat clipboard: ketuk item = tempel, ☆ = sematkan, ✕ = hapus.
 // Yang disematkan selalu di atas dan tidak ikut terhapus oleh "Bersihkan".
@@ -112,12 +114,13 @@ class ClipboardPanel(
         setPadding(context.dp(12), context.dp(8), context.dp(12), context.dp(8))
         background = context.roundedBackground(Palette.key, Palette.keyPressed)
         setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            Haptics.tap()
             onPaste(text)
         }
     }
 
     // Pratinjau satu baris; baris baru diganti ⏎
     private fun singleLine(text: String): String =
-        text.lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ⏎ ")
+        text.take(PREVIEW_CHARS).lines().map { it.trim() }.filter { it.isNotEmpty() }
+            .joinToString(" ⏎ ") + if (text.length > PREVIEW_CHARS) "…" else ""
 }
