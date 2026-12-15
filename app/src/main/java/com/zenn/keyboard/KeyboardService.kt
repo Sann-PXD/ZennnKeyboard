@@ -6,14 +6,20 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 
+private const val PASTE_CHUNK = 20_000
+
 class KeyboardService : InputMethodService(), KeyboardUi.Listener {
     private var ui: KeyboardUi? = null
     private var host: KeyboardHost? = null
+
+    // True setelah tampilan keyboard dibuat ulang (mis. layar diputar): perlu reset walau "restarting"
+    private var freshUi = false
     private lateinit var history: ClipboardHistory
     private val runner = ShortcutRunner { currentInputConnection }
 
     override fun onCreate() {
         super.onCreate()
+        Haptics.attach(this)
         history = ClipboardHistory(this)
         history.start()
     }
@@ -31,8 +37,10 @@ class KeyboardService : InputMethodService(), KeyboardUi.Listener {
         host?.destroy()
         val built = KeyboardUi(this, this, history)
         val newHost = KeyboardHost(this, built)
+        built.controls = newHost
         ui = built
         host = newHost
+        freshUi = true
         return newHost.view
     }
 
@@ -50,7 +58,8 @@ class KeyboardService : InputMethodService(), KeyboardUi.Listener {
         super.onStartInputView(info, restarting)
         // Aplikasi yang memulai ulang input di kolom yang sama (sering terjadi saat mengetik)
         // tidak boleh mereset shift, menutup panel, atau membaca ulang clipboard
-        if (!restarting) {
+        if (!restarting || freshUi) {
+            freshUi = false
             // Tangkap salinan terakhir yang dibuat saat keyboard lain aktif
             history.captureCurrent()
             ui?.reset()
@@ -61,7 +70,15 @@ class KeyboardService : InputMethodService(), KeyboardUi.Listener {
     }
 
     override fun onText(text: String) {
-        currentInputConnection?.commitText(text, 1)
+        val ic = currentInputConnection ?: return
+        // Teks sangat panjang dikirim bertahap (batas transaksi sistem sekitar 1 MB)
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + PASTE_CHUNK, text.length)
+            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+            ic.commitText(text.substring(start, end), 1)
+            start = end
+        }
     }
 
     // Tombol DEL dikirim searah tanpa menunggu balasan aplikasi (lebih cepat daripada
