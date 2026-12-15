@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -56,7 +55,7 @@ class SymbolPanel(
     }
 
     private fun pick(item: SymbolItem, cell: View) {
-        cell.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        Haptics.tap()
         val close = item.close
         if (close == null) onText(item.text) else onWrap(item.text, close)
     }
