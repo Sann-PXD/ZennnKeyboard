@@ -15,6 +15,7 @@ open class PinStore(
     prefsName: String,
     private val limit: Int,
     private val maxChars: Int = Int.MAX_VALUE,
+    private val maxTotalChars: Int = Int.MAX_VALUE,
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val pinned = mutableListOf<String>()
@@ -68,6 +69,11 @@ open class PinStore(
 
     private fun trim() {
         while (recent.size > limit) recent.removeAt(recent.lastIndex)
+        // Total teks dibatasi supaya penyimpanan tidak membengkak; yang terbaru selalu dipertahankan
+        var total = recent.sumOf { it.length } + pinned.sumOf { it.length }
+        while (total > maxTotalChars && recent.size > 1) {
+            total -= recent.removeAt(recent.lastIndex).length
+        }
     }
 
     private fun commit() {
