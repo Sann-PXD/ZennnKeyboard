@@ -129,9 +129,10 @@ class ShortcutBar(
     }
 }
 
-// Panel semua pintasan, dikelompokkan, 4 kolom, bisa di-scroll
+// Panel menu ☰: pengaturan di atas, lalu semua pintasan dikelompokkan, 4 kolom, bisa di-scroll
 class ShortcutPanel(
     private val context: Context,
+    header: View?,
     private val onShortcut: (Shortcut) -> Unit,
 ) {
     val view = ScrollView(context)
@@ -144,6 +145,8 @@ class ShortcutPanel(
             orientation = LinearLayout.VERTICAL
             setPadding(context.dp(2), 0, context.dp(2), context.dp(6))
         }
+        // Bagian Pengaturan (ubah ukuran, getar, dll.) berada di paling atas
+        header?.let { content.addView(it) }
         Shortcuts.groups.forEach { group ->
             content.addView(context.buildSectionTitle(group.title))
             group.items.chunked(PANEL_COLUMNS).forEach { content.addView(row(it)) }
