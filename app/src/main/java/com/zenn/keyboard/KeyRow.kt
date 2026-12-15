@@ -8,6 +8,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.max
 
+// Penanda untuk celah tengah keyboard terpisah: sentuhan di sana tidak diteruskan ke tombol
+const val KEY_GAP_TAG = "gap"
+
 // Baris tombol yang menangkap sentuhan sendiri: setiap jari yang menyentuh baris ini
 // diteruskan ke tombol terdekat. Jadi celah antartombol, tepi baris, dan jari kedua
 // yang mendarat saat jari pertama masih menekan tidak lagi hilang.
@@ -19,6 +22,7 @@ class KeyRow(context: Context) : LinearLayout(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val index = event.actionIndex
+                if (inCenterGap(event.getX(index))) return false
                 val key = nearestKey(event.getX(index)) ?: return false
                 held[event.getPointerId(index)] = key
                 send(key, MotionEvent.ACTION_DOWN)
@@ -39,6 +43,14 @@ class KeyRow(context: Context) : LinearLayout(context) {
     override fun onDetachedFromWindow() {
         releaseAll()
         super.onDetachedFromWindow()
+    }
+
+    private fun inCenterGap(x: Float): Boolean {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (child.tag == KEY_GAP_TAG && x >= child.left && x <= child.right) return true
+        }
+        return false
     }
 
     // Tombol dengan jarak horizontal paling dekat ke titik sentuh (0 kalau tepat di dalamnya)
