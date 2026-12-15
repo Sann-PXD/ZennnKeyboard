@@ -22,7 +22,7 @@ private val EMAIL_HINTS = listOf("mail", "surel")
 class KeyboardUi(
     private val context: Context,
     private val listener: Listener,
-    history: ClipboardHistory,
+    private val history: ClipboardHistory,
 ) {
     interface Listener {
         fun onText(text: String)
@@ -34,6 +34,9 @@ class KeyboardUi(
     val root: LinearLayout = LinearLayout(context)
     private var mode = PanelMode.NONE
 
+    // Diisi KeyboardHost setelah dibuat; dipakai tombol di bagian Pengaturan menu ☰
+    var controls: LayoutControls? = null
+
     // Context ini adalah KeyboardService, jadi koneksi ke kolom teks bisa diambil langsung
     private val service get() = context as? InputMethodService
 
@@ -43,7 +46,8 @@ class KeyboardUi(
         onOpenSymbols = { setMode(PanelMode.SYMBOLS) },
         onOpenEmoji = { setMode(PanelMode.EMOJI) },
     )
-    private val shortcutPanel = ShortcutPanel(context) { listener.onShortcut(it) }
+    private val settings = SettingsSection(context) { controls }
+    private val shortcutPanel = ShortcutPanel(context, settings.view) { listener.onShortcut(it) }
     private val clipboardPanel = ClipboardPanel(context, history) { listener.onText(it) }
     private val emojiPanel = EmojiPanel(
         context,
@@ -106,6 +110,15 @@ class KeyboardUi(
         history.onChange = { clipboardPanel.refresh() }
     }
 
+    // Menutup semua panel dan kembali ke tombol ketik
+    fun closePanels() = setMode(PanelMode.NONE)
+
+    // Memperbarui label tombol di bagian Pengaturan setelah ada yang berubah
+    fun refreshSettings() = settings.refresh()
+
+    // Susunan huruf terpisah (landscape) atau satu keyboard penuh
+    fun setSplit(enabled: Boolean) = typing.setSplit(enabled)
+
     // Dipanggil setiap pindah ke kolom teks baru
     fun reset() {
         typing.resetShift()
@@ -165,6 +178,9 @@ class KeyboardUi(
         emojiPanel.view.visibility = visibleIf(next == PanelMode.EMOJI)
         symbolPanel.view.visibility = visibleIf(next == PanelMode.SYMBOLS)
         translatePanel.view.visibility = visibleIf(next == PanelMode.TRANSLATE)
+        if (next == PanelMode.SHORTCUTS) settings.refresh()
+        // Selalu sinkron dengan salinan terakhir saat riwayat dibuka
+        if (next == PanelMode.CLIPBOARD) history.captureCurrent()
         if (next == PanelMode.EMOJI) emojiPanel.show()
         if (next == PanelMode.TRANSLATE) translatePanel.show()
         bar.setMode(next)
