@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.widget.TextView
 
 private const val CHIP_MIN_WIDTH_DP = 44
@@ -84,7 +83,7 @@ fun Context.buildChip(
     setPadding(dp(12), 0, dp(12), 0)
     background = roundedBackground(style.fill, style.pressed)
     setOnClickListener {
-        it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        Haptics.tap()
         onClick()
     }
 }
