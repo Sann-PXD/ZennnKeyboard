@@ -55,7 +55,7 @@ object Shortcuts {
     private val parens = wrap("( )", "Kurung biasa", "(", ")")
     private val braces = wrap("{ }", "Kurung kurawal", "{", "}")
     private val brackets = wrap("[ ]", "Kurung siku", "[", "]")
-    private val angles = wrap("< >", "Kurung sudut", "<", ">")
+    private val angles = wrap("* *", "Bintang", "*", "*")
     private val doubleQuote = wrap("\" \"", "Kutip dua", "\"", "\"")
     private val singleQuote = wrap("' '", "Kutip satu", "'", "'")
     private val backtick = wrap("` `", "Backtick", "`", "`")
